@@ -1,0 +1,33 @@
+{
+  "name": "code-flow-local",
+  "displayName": "Code Flow Visualizer",
+  "description": "Explore local dependencies, construction and inferred runtime paths in an interactive graph.",
+  "version": "0.6.70",
+  "publisher": "local-dev",
+  "private": true,
+  "icon": "logo-v2.png",
+  "files": ["extension.js", "flow-visualizer.html", "visualizer/**", "bin/code-flow-scanner", "bin/csharp/**", "README.md", "logo-v2.png"],
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Visualization"],
+  "main": "./extension.js",
+  "activationEvents": ["onUri"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "codeFlow.visualize", "category": "Code Flow", "title": "Visualize Architecture", "icon": "$(type-hierarchy)" },
+      { "command": "codeFlow.folder", "category": "Code Flow", "title": "Visualize Folder…" }
+    ],
+    "menus": {
+      "explorer/context": [
+        { "command": "codeFlow.visualize", "when": "explorerResourceIsFolder && resourceScheme == file", "group": "navigation@7" }
+      ],
+      "view/title": [
+        { "command": "codeFlow.visualize", "when": "view == workbench.explorer.fileView", "group": "navigation@8" }
+      ]
+    }
+  }
+}

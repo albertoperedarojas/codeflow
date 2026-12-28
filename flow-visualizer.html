@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code Flow Visualizer</title>
+<link rel="stylesheet" href="visualizer.css">
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="topbar">
+  <h1>🔭 Code Flow Visualizer</h1>
+  <span id="lang-badge">—</span>
+  <span id="project-name">no graph loaded</span>
+  <span id="stats"></span>
+  <div hidden id="extensionActions">
+    <button onclick="editor.postMessage({type:'rescan'})">Rescan</button>
+    <button onclick="editor.postMessage({type:'choose'})">Folder…</button>
+  </div>
+  <button hidden id="androidResources" onclick="toggleAndroidResources()" aria-pressed="false">Show resources</button>
+  <details id="folderHighlights">
+    <summary>Highlight folders</summary>
+    <div class="folderMenuPanel">
+      <strong>Keep folders highlighted</strong>
+      <input id="folderSearch" type="search" placeholder="Find a folder" aria-label="Find a folder" oninput="filterFolderMenu()">
+      <div id="folderMenuList"></div>
+      <button onclick="clearFolderHighlights(true)">Clear highlights</button>
+    </div>
+  </details>
+  <button id="phaseHelpButton" aria-label="Explain this view" title="Explain this view" aria-controls="phase-box" aria-expanded="false" onclick="togglePhaseHelp()">?</button>
+</div>
+
+<div id="scopeNav" hidden>
+  <button id="scopeBack" onclick="scopeCommand('scopeBack')">← Back</button>
+  <strong id="scopePath"></strong>
+  <span id="scopeInfo"></span>
+  <button id="scopeBrowse" onclick="scopeCommand('scopeBrowse')">Browse folders</button>
+  <button id="scopeAnalyze" onclick="scopeCommand('scopeAnalyze')">Analyze supported files</button>
+  <span id="scopePages">
+    <button id="scopePrev" onclick="scopePage(-1)">←</button>
+    <span id="scopePageLabel"></span>
+    <button id="scopeNext" onclick="scopePage(1)">→</button>
+  </span>
+</div>
+
+<div id="ui" style="max-height:calc(100vh - 120px);overflow:auto;width:248px">
+  <div class="panel" id="events" hidden>
+    <h3 id="referenceTitle">User actions</h3>
+    <input hidden type="search" id="actionSearch" aria-label="Find a user action" placeholder="Find an action" oninput="filterActions()">
+    <div class="btn-row" id="references" style="max-height:165px;overflow:auto;overflow-wrap:anywhere"></div>
+    <span hidden id="noActions">No matching actions</span>
+    <button hidden id="actionSource" onclick="openActionSource()">Open action source</button>
+    <div id="walkControls" hidden style="margin-top:10px;color:#b6c4ee;font-size:11px">
+      <div id="walkDescription">Inferred path · assumes checks pass</div>
+      <div id="walkNow" aria-live="polite"></div>
+      <details hidden id="pathDetails"><summary></summary><div></div></details>
+      <div hidden class="btn-row" id="phaseJumps"></div>
+      <input id="walkStep" type="range" min="1" value="1" aria-label="Flow step" style="width:100%;margin:8px 0" oninput="seekStep(Number(this.value)-1)">
+      <div class="btn-row">
+        <button onclick="seekStep(pulseIndex-2)">Back</button>
+        <button id="walkPause" onclick="pauseWalk()">Pause</button>
+        <button onclick="seekStep(pulseIndex)">Next</button>
+        <button onclick="startWalk()">Replay</button>
+      </div>
+    </div>
+    <div id="result" role="status" style="overflow-wrap:anywhere;font-size:12px;color:#bccaff;margin-top:8px"></div>
+  </div>
+</div>
+
+<section id="phase-box" hidden aria-labelledby="phase-title">
+  <button id="phaseHelpClose" aria-label="Close explanation" onclick="togglePhaseHelp(false)">×</button>
+  <h2 id="phase-title">Relationships</h2>
+  <div id="phase-desc"></div>
+  <div style="margin-top:12px;border-top:1px solid rgba(100,120,255,0.15);padding-top:10px;font-size:10px;color:#5060a0;line-height:2">
+    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#404878;margin-bottom:4px" id="legendTitle">Packet shapes</div>
+    <div id="packet-legend"></div>
+  </div>
+</section>
+
+<div id="hint">Click a line or folder border to inspect it<br>Click a card to isolate connections<br>Drag to orbit · Shift-drag to pan<br>Scroll to zoom · Double-click a file to focus</div>
+<section id="connectionInspector" hidden aria-label="Selected connection">
+  <button id="closeConnection" onclick="clearConnection()" aria-label="Close connection">×</button>
+  <h3>Selected connection</h3>
+  <strong id="connectionType"></strong>
+  <div class="connectionEnds">
+    <button id="connectionFrom" onclick="focusConnectionEnd('from')"></button>
+    <span>↓</span>
+    <button id="connectionTo" onclick="focusConnectionEnd('to')"></button>
+  </div>
+  <div id="connectionNotation"></div>
+  <div id="connectionDetail"></div>
+  <button id="connectionSource" hidden onclick="openConnectionSource()">Open source</button>
+</section>
+<div id="bottomDock">
+<div id="focusBar" hidden><button hidden id="openSource" onclick="openFocusedSource()">Open source</button> <strong id="focusName"></strong><span id="incoming" style="color:#65e6cb"></span><span id="outgoing" style="color:#c4adff"></span>
+  <button hidden id="neighborhoodToggle" onclick="toggleNeighborhood()" aria-pressed="false">Show connected only</button>
+  <span id="compileDirections" hidden><button id="usesFilter" onclick="setCompileDirection('uses')">Uses</button> <button id="usedByFilter" onclick="setCompileDirection('usedBy')">Used by</button> <button id="bothFilter" onclick="setCompileDirection('both')">Both</button></span>
+  <div id="compositionDetails" hidden></div>
+  <button onclick="focusCard(null)">Clear ×</button></div>
+  <div id="actionDock">
+    <div id="outcomes" hidden role="group" aria-label="Inferred outcome">
+      <span>Outcome</span>
+      <select id="effectChoice" aria-label="Outcome" onchange="choosePath(Number(this.value))"></select>
+      <select id="pathChoice" aria-label="Path" onchange="choosePath(Number(this.value))"></select>
+    </div>
+  </div>
+<div id="nav">
+  <div id="structureModes" role="group" aria-label="Structure view">
+    <button id="filesMode" onclick="setShowSymbols(false)" aria-pressed="true">Files</button>
+    <button id="symbolsMode" onclick="setShowSymbols(true)" aria-pressed="false">Classes &amp; types</button>
+  </div>
+  <details id="relationshipMenu">
+    <summary onclick="openRelationships()">Relationships</summary>
+    <div class="relationshipPanel">
+      <strong>Show relationships</strong>
+      <div class="umlGuide">
+        <strong>UML line notation</strong>
+        <div><svg viewBox="0 0 64 18" aria-hidden="true"><path d="M1 9H49 M49 2L62 9L49 16Z" /></svg> Generalization · Extends / Inherits</div>
+        <div><svg viewBox="0 0 64 18" aria-hidden="true"><path d="M1 9H49" stroke-dasharray="6 4"/><path d="M49 2L62 9L49 16Z"/></svg> Realization · Implements / Conforms</div>
+        <div><svg viewBox="0 0 64 18" aria-hidden="true"><path d="M1 9H62" stroke-dasharray="6 4"/><path d="M51 3L62 9L51 15"/></svg> Dependency · Other relationships</div>
+      </div>
+      <div id="relationshipPresets" class="btn-row"></div>
+      <div id="relationshipOptions"></div>
+    </div>
+  </details>
+  <button id="tab-actions" onclick="toggleActions()" aria-pressed="false">Actions</button>
+  <div id="selectionNavigation" role="group" aria-label="Box history">
+    <button id="selectionBack" onclick="navigateSelection(-1)" disabled aria-label="Previous selected box" title="Previous selected box">← Back</button>
+    <button id="selectionForward" onclick="navigateSelection(1)" disabled aria-label="Next selected box" title="Next selected box">Forward →</button>
+  </div>
+  <div id="playback" role="group" aria-label="Playback">
+    <button id="playAll" onclick="setPlayback(true)" aria-pressed="true">Play all</button>
+    <button id="playSingle" onclick="setPlayback(false)" aria-pressed="false">One by one</button>
+  </div>
+  <select hidden id="runtimeMode" aria-label="Call display" onchange="setTab(currentTab)">
+    <option value="grouped">Grouped calls</option>
+    <option value="all">All occurrences</option>
+    <option value="hide">Hide primitive returns</option>
+  </select>
+  <button onclick="zoomBy(0.8)" aria-label="Zoom out">−</button>
+  <button onclick="zoomBy(1.25)" aria-label="Zoom in">+</button>
+  <button onclick="fitGraph()" title="F">Fit</button>
+  <button onclick="resetCam()" title="Escape">Reset</button>
+  <button onclick="togglePanels()" id="panels" title="H">Hide panels</button>
+  <button onclick="toggleLabels()" id="labelsToggle" aria-pressed="true">Hide labels</button>
+  <details id="viewSettings">
+    <summary>Settings</summary>
+    <div class="settingsPanel">
+      <h3>Animation speed</h3>
+      <label for="speed">Speed <output for="speed" id="speedValue">10%</output></label>
+      <div class="speed-row">
+        <span>1%</span>
+        <input type="range" id="speed" min="1" max="100" step="1" value="10" oninput="document.getElementById('speedValue').value=this.value+'%'">
+        <span>100%</span>
+      </div>
+      <h3>Camera</h3>
+      <button onclick="toggleAR()" id="rotBtn" aria-pressed="false">Auto-rotate: OFF</button>
+      <h3>Call display</h3>
+      <select aria-label="Call display" onchange="document.getElementById('runtimeMode').value=this.value;setTab(currentTab)">
+        <option value="grouped">Grouped calls</option>
+        <option value="all">All occurrences</option>
+        <option value="hide">Hide primitive returns</option>
+      </select>
+    </div>
+  </details>
+</div>
+</div>
+<div id="tip"></div>
+
+<div id="loading">
+  <div id="editorLoading" hidden>
+    <h2 id="editorStatus">Scanning project…</h2>
+    <div id="retry" hidden>
+      <button onclick="editor.postMessage({type:'rescan'})">Retry</button>
+      <button onclick="editor.postMessage({type:'choose'})">Choose folder…</button>
+    </div>
+  </div>
+  <div id="browserLoading" style="display:contents">
+  <h2>📂 Load a project graph</h2>
+  <p>Run the scanner first:</p>
+  <p><code>python3 scan.py /path/to/your/project</code></p>
+  <p>Then drop the <code>graph.json</code> here, or click to pick it.</p>
+  <input type="file" id="file-input" accept=".json" style="display:none">
+  <button onclick="document.getElementById('file-input').click()" style="font-size:13px;padding:8px 20px">
+    📁 Choose graph.json
+  </button>
+  <p style="margin-top:10px;font-size:11px;color:#303460">
+    Or load the demo: <a href="#" onclick="loadDemo();return false" style="color:#5577cc">load demo</a>
+  </p>
+  </div>
+</div>
+
+<script src="visualizer.js"></script>
+</body>
+</html>

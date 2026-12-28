@@ -1,0 +1,25 @@
+# Local editor state
+.idea/workspace.xml
+.idea/
+.vscode/
+
+# Language build output and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.dart_tool/
+node_modules/
+dist/
+build/
+csharp/bin/
+csharp/obj/
+vscode/*.vsix
+graph.json
+
+# Temporary files
+*.tmp
+*.log
+
+# macOS Finder metadata
+.DS_Store
